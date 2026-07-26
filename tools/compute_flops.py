@@ -88,8 +88,6 @@ def build_model(config_path):
             num_groups=int(e.get("num_groups", 24)),
             hidden_size=int(e.get("hidden_size", 1536)),
             pixel_hidden_size=int(e.get("pixel_hidden_size", 16)),
-            pixel_attn_hidden_size=e.get("pixel_attn_hidden_size"),
-            pixel_num_groups=e.get("pixel_num_groups"),
             patch_depth=int(e.get("patch_depth", 14)),
             pixel_depth=int(e.get("pixel_depth", 2)),
             num_text_blocks=int(e.get("num_text_blocks", 4)),
