@@ -2,6 +2,11 @@
 
 PixelDiT-T2I text-to-image generation trained directly in pixel space at up to 1024×1024 resolution. Uses Gemma-2 as the text encoder and MM-DiT blocks for text-image fusion.
 
+> **Checkpoint compatibility:** This branch uses fixed local pixel attention in
+> PiT blocks instead of the paper's compress-attend-expand path. The published
+> PixelDiT-T2I checkpoint is not compatible; inference requires a checkpoint
+> trained from scratch with this local-attention implementation.
+
 ## Inference
 
 ```bash

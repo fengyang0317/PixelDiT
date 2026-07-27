@@ -52,8 +52,7 @@ class PixDiTTrainer(nn.Module):
         num_groups = int(extra.get("num_groups", 24))
         hidden_size = int(extra.get("hidden_size", 1920))
         pixel_hidden_size = int(extra.get("pixel_hidden_size", extra.get("hidden_size_x", 32)))
-        pixel_attn_hidden_size = int(extra.get("pixel_attn_hidden_size", hidden_size))
-        pixel_num_groups = int(extra.get("pixel_num_groups", num_groups))
+        pixel_num_heads = int(extra.get("pixel_num_heads", 2))
         total_depth = int(extra.get("depth", extra.get("num_blocks", 18)))
         patch_depth = int(extra.get("patch_depth", extra.get("num_cond_blocks", total_depth)))
         pixel_depth = int(extra.get("pixel_depth", max(total_depth - patch_depth, 1)))
@@ -73,8 +72,7 @@ class PixDiTTrainer(nn.Module):
             num_groups=num_groups,
             hidden_size=hidden_size,
             pixel_hidden_size=pixel_hidden_size,
-            pixel_attn_hidden_size=pixel_attn_hidden_size,
-            pixel_num_groups=pixel_num_groups,
+            pixel_num_heads=pixel_num_heads,
             patch_depth=patch_depth,
             pixel_depth=pixel_depth,
             num_text_blocks=num_text_blocks,
@@ -165,5 +163,3 @@ class PixDiTTrainer(nn.Module):
     @property
     def dtype(self):
         return next(self.parameters()).dtype
-
-

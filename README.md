@@ -36,6 +36,11 @@
 
 PixelDiT is a single-stage, end-to-end pixel-space diffusion transformer that eliminates the VAE autoencoder entirely. It uses a dual-level architecture — patch-level DiT for global semantics + pixel-level DiT for texture details — to generate images directly in pixel space.
 
+> **Local-attention variant:** This branch replaces the paper's PiT pixel-token
+> compaction with fixed `P x P` local pixel attention over tensors shaped
+> `[B*L, P^2, C]`. Published PixelDiT checkpoints use the original compaction
+> architecture and are not compatible; train this variant from scratch.
+
 - **1.61 FID** on ImageNet 256×256
 - **0.74 GenEval** / **83.5 DPG-Bench** on text-to-image at 1024×1024
 - No VAE, no latent space

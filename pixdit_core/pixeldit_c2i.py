@@ -1,7 +1,6 @@
 import numpy as np
 import torch
 import torch.nn as nn
-from typing import Optional
 
 from pixdit_core.modules import (
     ClassEmbedder,
@@ -119,8 +118,6 @@ class PiTBlock(nn.Module):
         patch_size: int,
         num_heads: int,
         mlp_ratio: float = 4.0,
-        attn_hidden_size: Optional[int] = None,
-        attn_num_heads: Optional[int] = None,
         rope_fn=None,
         adaln_post_modulation: bool = False,
     ):
@@ -128,16 +125,17 @@ class PiTBlock(nn.Module):
         self.pixel_dim = int(pixel_hidden_size)
         self.context_dim = int(patch_hidden_size)
         self.patch_size = int(patch_size)
-        self.attn_dim = int(attn_hidden_size) if attn_hidden_size is not None else self.context_dim
-        self.num_heads = int(attn_num_heads) if attn_num_heads is not None else int(num_heads)
-        assert (
-            self.attn_dim % self.num_heads == 0
-        ), "pixel attention hidden size must be divisible by pixel num_heads"
+        self.num_heads = int(num_heads)
+        if self.patch_size <= 0:
+            raise ValueError("PiTBlock patch_size must be positive")
+        if self.num_heads <= 0 or self.pixel_dim % self.num_heads != 0:
+            raise ValueError("pixel_hidden_size must be divisible by pixel_num_heads")
+        head_dim = self.pixel_dim // self.num_heads
+        if head_dim % 4 != 0:
+            raise ValueError("pixel attention head_dim must be divisible by 4 for 2D RoPE")
         p2 = self.patch_size * self.patch_size
-        self.compress_to_attn = nn.Linear(p2 * self.pixel_dim, self.attn_dim, bias=True)
-        self.expand_from_attn = nn.Linear(self.attn_dim, p2 * self.pixel_dim, bias=True)
         self.norm1 = RMSNorm(self.pixel_dim, eps=1e-6)
-        self.attn = RotaryAttention(self.attn_dim, num_heads=self.num_heads, qkv_bias=False)
+        self.attn = RotaryAttention(self.pixel_dim, num_heads=self.num_heads, qkv_bias=False)
         self.norm2 = RMSNorm(self.pixel_dim, eps=1e-6)
         self.mlp = MLP(self.pixel_dim, mlp_ratio=mlp_ratio, drop=0.0)
         self.adaln_post_modulation = bool(adaln_post_modulation)
@@ -146,42 +144,48 @@ class PiTBlock(nn.Module):
         self._pos_cache = dict()
         self._rope_fn = rope_fn if rope_fn is not None else precompute_freqs_cis_2d
 
-    def _fetch_pos(self, height: int, width: int, device):
-        key = (height, width)
+    def _fetch_pos(self, device):
+        key = (self.patch_size, self.patch_size)
         if key in self._pos_cache:
             return self._pos_cache[key].to(device)
-        pos = self._rope_fn(self.attn_dim // self.num_heads, height, width).to(device)
+        pos = self._rope_fn(
+            self.pixel_dim // self.num_heads,
+            self.patch_size,
+            self.patch_size,
+        ).to(device)
         self._pos_cache[key] = pos
         return pos
 
-    def forward(self, x: torch.Tensor, s_cond: torch.Tensor, image_height: int, image_width: int, patch_size: int, mask=None) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, s_cond: torch.Tensor) -> torch.Tensor:
+        if x.dim() != 3:
+            raise ValueError("PiTBlock expects x with shape [BL, P2, C]")
         BL, P2, C = x.shape
         if C != self.pixel_dim:
             raise ValueError(f"PiTBlock expected pixel_dim={self.pixel_dim}, got {C}")
-        assert (image_height % patch_size == 0) and (image_width % patch_size == 0)
-        Hs, Ws = image_height // patch_size, image_width // patch_size
-        L = Hs * Ws
-        B = BL // L
+        expected_p2 = self.patch_size * self.patch_size
+        if P2 != expected_p2:
+            raise ValueError(f"PiTBlock expected P2={expected_p2}, got {P2}")
+        if s_cond.dim() != 2 or s_cond.shape != (BL, self.context_dim):
+            raise ValueError(
+                f"PiTBlock expected s_cond shape {(BL, self.context_dim)}, "
+                f"got {tuple(s_cond.shape)}"
+            )
         n_mod = 4 if self.adaln_post_modulation else 6
-        cond_params = self.adaLN_modulation(s_cond).view(BL, P2, n_mod * self.pixel_dim)
+        cond_params = self.adaLN_modulation(s_cond).reshape(BL, P2, n_mod * self.pixel_dim)
         if self.adaln_post_modulation:
             scale1, shift1, scale2, shift2 = torch.chunk(cond_params, 4, dim=-1)
             x_norm = self.norm1(x)
         else:
             shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = torch.chunk(cond_params, 6, dim=-1)
             x_norm = apply_adaln(self.norm1(x), shift_msa, scale_msa)
-        x_flat = x_norm.view(BL, P2 * self.pixel_dim)
-        x_comp = self.compress_to_attn(x_flat).view(B, L, self.attn_dim)
-        pos_comp = self._fetch_pos(Hs, Ws, x.device)
-        attn_out = self.attn(x_comp, pos_comp, mask)
-        attn_flat = self.expand_from_attn(attn_out.view(B * L, self.attn_dim))
-        attn_exp = attn_flat.view(BL, P2, self.pixel_dim)
+        pos_local = self._fetch_pos(x.device)
+        attn_out = self.attn(x_norm, pos_local, mask=None)
         if self.adaln_post_modulation:
-            x = x + attn_exp * (1 + scale1) + shift1
+            x = x + attn_out * (1 + scale1) + shift1
             mlp_out = self.mlp(self.norm2(x))
             x = x + mlp_out * (1 + scale2) + shift2
         else:
-            x = x + gate_msa * attn_exp
+            x = x + gate_msa * attn_out
             mlp_out = self.mlp(apply_adaln(self.norm2(x), shift_mlp, scale_mlp))
             x = x + gate_mlp * mlp_out
         return x
@@ -194,6 +198,7 @@ class PixDiT(nn.Module):
         num_groups=12,
         hidden_size=1152,
         pixel_hidden_size=64,
+        pixel_num_heads=2,
         patch_depth=18,
         pixel_depth=4,
         patch_size=2,
@@ -210,6 +215,7 @@ class PixDiT(nn.Module):
         self.pixel_depth = int(pixel_depth)
         self.patch_size = int(patch_size)
         self.pixel_hidden_size = int(pixel_hidden_size)
+        self.pixel_num_heads = int(pixel_num_heads)
         self.num_classes = int(num_classes)
         self.use_pixel_abs_pos = bool(use_pixel_abs_pos)
         self.pit_adaln_post_modulation = bool(pit_adaln_post_modulation)
@@ -231,7 +237,7 @@ class PixDiT(nn.Module):
                     self.pixel_hidden_size,
                     self.hidden_size,
                     patch_size=self.patch_size,
-                    num_heads=self.num_groups,
+                    num_heads=self.pixel_num_heads,
                     mlp_ratio=4.0,
                     adaln_post_modulation=self.pit_adaln_post_modulation,
                 )
@@ -281,7 +287,7 @@ class PixDiT(nn.Module):
         s_cond = s.view(batch_size * length, self.hidden_size)
         x_pixels = self.pixel_embedder(x, img_height=H, img_width=W, patch_size=self.patch_size)
         for blk in self.pixel_blocks:
-            x_pixels = blk(x_pixels, s_cond, H, W, self.patch_size, mask)
+            x_pixels = blk(x_pixels, s_cond)
         x_pixels = self.final_layer(x_pixels)
         C_out = self.out_channels
         P2 = self.patch_size * self.patch_size

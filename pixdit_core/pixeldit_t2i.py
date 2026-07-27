@@ -139,8 +139,7 @@ class PixDiT_T2I(nn.Module):
         num_groups=16,
         hidden_size=1152,
         pixel_hidden_size=64,
-        pixel_attn_hidden_size=None,
-        pixel_num_groups=None,
+        pixel_num_heads=2,
         patch_depth=26,
         pixel_depth=2,
         num_text_blocks=4,
@@ -163,6 +162,7 @@ class PixDiT_T2I(nn.Module):
         self.num_text_blocks = int(num_text_blocks)
         self.patch_size = int(patch_size)
         self.pixel_hidden_size = int(pixel_hidden_size)
+        self.pixel_num_heads = int(pixel_num_heads)
         self.txt_embed_dim = int(txt_embed_dim)
         self.txt_max_length = int(txt_max_length)
         self.use_text_rope = bool(use_text_rope)
@@ -192,20 +192,14 @@ class PixDiT_T2I(nn.Module):
             for _ in range(self.patch_depth)
         ])
         self.text_refine_blocks = None
-        self.pixel_attn_hidden_size = (
-            int(pixel_attn_hidden_size) if pixel_attn_hidden_size is not None else self.hidden_size
-        )
-        self.pixel_num_groups = int(pixel_num_groups) if pixel_num_groups is not None else self.num_groups
         self.pixel_blocks = nn.ModuleList(
             [
                 PiTBlock(
                     self.pixel_hidden_size,
                     self.hidden_size,
                     patch_size=self.patch_size,
-                    num_heads=self.num_groups,
+                    num_heads=self.pixel_num_heads,
                     mlp_ratio=4.0,
-                    attn_hidden_size=self.pixel_attn_hidden_size,
-                    attn_num_heads=self.pixel_num_groups,
                     rope_fn=precompute_freqs_cis_2d,
                     adaln_post_modulation=self.pit_adaln_post_modulation,
                 )
@@ -305,7 +299,7 @@ class PixDiT_T2I(nn.Module):
         s_cond = s.view(B * L, self.hidden_size)
         x_pixels = self.pixel_embedder(x, img_height=H, img_width=W, patch_size=self.patch_size)
         for blk in self.pixel_blocks:
-            x_pixels = blk(x_pixels, s_cond, H, W, self.patch_size, mask)
+            x_pixels = blk(x_pixels, s_cond)
 
         x_pixels = self.final_layer(x_pixels)
         C_out = self.out_channels

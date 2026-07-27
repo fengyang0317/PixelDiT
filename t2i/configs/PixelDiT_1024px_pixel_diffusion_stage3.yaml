@@ -33,8 +33,7 @@ model:
     num_groups: 24
     hidden_size: 1536
     pixel_hidden_size: 16
-    pixel_attn_hidden_size: 1152
-    pixel_num_groups: 16
+    pixel_num_heads: 2
     patch_depth: 14
     pixel_depth: 2
     num_text_blocks: 4
@@ -115,6 +114,4 @@ train:
   online_metric: false
   eval_metric_step: 2000
   online_metric_dir: metric_helper
-
-
 
