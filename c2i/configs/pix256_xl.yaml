@@ -56,6 +56,7 @@ model:
         num_classes: 1000
         pixel_hidden_size: 16
         pixel_num_heads: 2
+        use_pixel_abs_pos: false
   diffusion_trainer:
     class_path: src.diffusion.REPATrainer
     init_args:
