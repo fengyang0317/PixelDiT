@@ -200,7 +200,6 @@ class PixDiT_T2I(nn.Module):
                     patch_size=self.patch_size,
                     num_heads=self.pixel_num_heads,
                     mlp_ratio=4.0,
-                    rope_fn=precompute_freqs_cis_2d,
                     adaln_post_modulation=self.pit_adaln_post_modulation,
                 )
                 for _ in range(self.pixel_depth)

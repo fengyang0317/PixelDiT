@@ -118,7 +118,6 @@ class PiTBlock(nn.Module):
         patch_size: int,
         num_heads: int,
         mlp_ratio: float = 4.0,
-        rope_fn=None,
         adaln_post_modulation: bool = False,
     ):
         super().__init__()
@@ -141,20 +140,6 @@ class PiTBlock(nn.Module):
         self.adaln_post_modulation = bool(adaln_post_modulation)
         n_mod = 4 if self.adaln_post_modulation else 6
         self.adaLN_modulation = nn.Sequential(nn.Linear(self.context_dim, n_mod * self.pixel_dim * p2, bias=True))
-        self._pos_cache = dict()
-        self._rope_fn = rope_fn if rope_fn is not None else precompute_freqs_cis_2d
-
-    def _fetch_pos(self, device):
-        key = (self.patch_size, self.patch_size)
-        if key in self._pos_cache:
-            return self._pos_cache[key].to(device)
-        pos = self._rope_fn(
-            self.pixel_dim // self.num_heads,
-            self.patch_size,
-            self.patch_size,
-        ).to(device)
-        self._pos_cache[key] = pos
-        return pos
 
     def forward(self, x: torch.Tensor, s_cond: torch.Tensor) -> torch.Tensor:
         if x.dim() != 3:
@@ -178,8 +163,7 @@ class PiTBlock(nn.Module):
         else:
             shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = torch.chunk(cond_params, 6, dim=-1)
             x_norm = apply_adaln(self.norm1(x), shift_msa, scale_msa)
-        pos_local = self._fetch_pos(x.device)
-        attn_out = self.attn(x_norm, pos_local, mask=None)
+        attn_out = self.attn(x_norm, None, mask=None)
         if self.adaln_post_modulation:
             x = x + attn_out * (1 + scale1) + shift1
             mlp_out = self.mlp(self.norm2(x))

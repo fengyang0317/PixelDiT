@@ -207,7 +207,8 @@ class RotaryAttention(nn.Module):
         q, k, v = qkv[0], qkv[1], qkv[2]
         q = self.q_norm(q)
         k = self.k_norm(k)
-        q, k = apply_rotary_emb(q, k, freqs_cis=pos)
+        if pos is not None:
+            q, k = apply_rotary_emb(q, k, freqs_cis=pos)
         q = q.view(B, -1, self.num_heads, C // self.num_heads).transpose(1, 2)
         k = k.view(B, -1, self.num_heads, C // self.num_heads).transpose(1, 2).contiguous()
         v = v.view(B, -1, self.num_heads, C // self.num_heads).transpose(1, 2).contiguous()
