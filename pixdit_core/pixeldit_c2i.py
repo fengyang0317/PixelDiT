@@ -388,10 +388,10 @@ class PixDiT(nn.Module):
         compact_pixels = x_pixels
         for blk in self.pixel_blocks:
             compact_pixels = blk(compact_pixels, s_cond, H, W, self.patch_size, mask)
-        local_pixels = x_pixels
+        local_pixels = compact_pixels
         for blk in self.local_pixel_blocks:
             local_pixels = blk(local_pixels, s_cond)
-        x_pixels = self.final_layer(compact_pixels + local_pixels - x_pixels)
+        x_pixels = self.final_layer(local_pixels)
         C_out = self.out_channels
         P2 = self.patch_size * self.patch_size
         x_pixels = x_pixels.view(B, length, P2, C_out).permute(0, 3, 2, 1).contiguous()

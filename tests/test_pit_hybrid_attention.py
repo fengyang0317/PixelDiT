@@ -83,7 +83,7 @@ class HybridPixDiTTests(unittest.TestCase):
             num_classes=10,
         )
 
-    def test_parallel_stacks_have_equal_depth_and_fuse_residuals_before_final_layer(self):
+    def test_compaction_stack_feeds_equal_depth_local_stack(self):
         model = self._small_model(pixel_depth=2).eval()
         compact_attention_shapes = []
         local_attention_shapes = []
@@ -142,10 +142,8 @@ class HybridPixDiTTests(unittest.TestCase):
         self.assertEqual(compact_attention_shapes, [(1, 6, 16), (1, 6, 16)])
         self.assertEqual(local_attention_shapes, [(6, 16, 16), (6, 16, 16)])
         torch.testing.assert_close(compact_inputs[0], embedded[0])
-        torch.testing.assert_close(local_inputs[0], embedded[0])
-        torch.testing.assert_close(
-            final_inputs[0], compact_outputs[0] + local_outputs[0] - embedded[0]
-        )
+        torch.testing.assert_close(local_inputs[0], compact_outputs[0])
+        torch.testing.assert_close(final_inputs[0], local_outputs[0])
 
         state_keys = model.state_dict().keys()
         self.assertTrue(any(key.startswith("pixel_blocks.0.compress_to_attn") for key in state_keys))

@@ -36,12 +36,12 @@
 
 PixelDiT is a single-stage, end-to-end pixel-space diffusion transformer that eliminates the VAE autoencoder entirely. It uses a dual-level architecture — patch-level DiT for global semantics + pixel-level DiT for texture details — to generate images directly in pixel space.
 
-> **Hybrid C2I variant:** The class-conditioned model runs the paper's
-> compress-attend-expand PiT pathway in parallel with patch-local pixel
-> attention, then combines both outputs while subtracting their shared input
-> residual before the final prediction layer. This is a new architecture that
-> must be trained from scratch; original and local-only checkpoints are not
-> strictly compatible. The T2I model is unchanged.
+> **Hybrid C2I variant:** The class-conditioned model first runs the paper's
+> compress-attend-expand PiT pathway, then feeds its output through a
+> patch-local pixel-attention pathway before the final prediction layer. This
+> is a new architecture that must be trained from scratch; original and
+> local-only checkpoints are not strictly compatible. The T2I model is
+> unchanged.
 
 - **1.61 FID** on ImageNet 256×256
 - **0.74 GenEval** / **83.5 DPG-Bench** on text-to-image at 1024×1024
