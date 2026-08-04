@@ -55,6 +55,7 @@ model:
         pixel_depth: 4
         num_classes: 1000
         pixel_hidden_size: 16
+        pixel_num_heads: 2
   diffusion_trainer:
     class_path: src.diffusion.REPATrainer
     init_args:

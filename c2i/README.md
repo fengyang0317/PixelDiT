@@ -57,9 +57,9 @@ Checkpoints are auto-downloaded from HuggingFace if the file does not exist loca
 
 ### Training Stability: Post-Modulation for PiT Blocks
 
-If you observe sudden loss / gradient-norm spikes during training (see [#6](https://github.com/NVlabs/PixelDiT/issues/6)), enable **post-modulation adaLN** for the pixel-level (PiT) blocks. Instead of the default 6-way pre-modulation (shift/scale/gate applied to the attention & MLP inputs), each PiT block applies a 4-way scale/shift to the attention & MLP **outputs** (no gate), which mitigates the spikes. Only the PiT blocks are affected; the patch-level blocks are unchanged.
+If you observe sudden loss / gradient-norm spikes during training (see [#6](https://github.com/NVlabs/PixelDiT/issues/6)), enable **post-modulation adaLN** for the pixel-level (PiT) blocks. Instead of the default 6-way pre-modulation (shift/scale/gate applied to the attention & MLP inputs), each PiT block applies a 4-way scale/shift to the attention & MLP **outputs** (no gate), which mitigates the spikes. Both the compaction and local-attention PiT branches use the selected mode; the patch-level blocks are unchanged.
 
-This is controlled by `pit_adaln_post_modulation: true` in the denoiser config and is fully backward compatible (default `false`). Ready-to-use configs are provided:
+This is controlled by `pit_adaln_post_modulation: true` in the denoiser config (default `false`). Hybrid C2I checkpoints are compatible only with the same hybrid architecture and modulation setting; original and local-only checkpoints require a new training run. Ready-to-use configs are provided:
 
 ```bash
 cd c2i/
